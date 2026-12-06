@@ -2517,7 +2517,13 @@ int device_chase(sd_device *device, const char *path, ChaseFlags flags, char **r
 
         _cleanup_free_ char *resolved = NULL;
         _cleanup_close_ int fd = -EBADF;
-        r = chase(path, /* root= */ NULL, CHASE_NO_AUTOFS | flags, &resolved, ret_fd ? &fd : NULL);
+        /* Sysfs does not contain autofs mount points, and the result is required to be located in sysfs below.
+         * For plain paths below /sys/ avoid CHASE_NO_AUTOFS, which would force chase() to walk the path one
+         * component at a time, instead of letting the kernel resolve it with a single call. */
+        if (!path_startswith(path, "/sys/") || !path_is_normalized(path))
+                flags |= CHASE_NO_AUTOFS;
+
+        r = chase(path, /* root= */ NULL, flags, &resolved, ret_fd ? &fd : NULL);
         if (r < 0)
                 return r;
 
